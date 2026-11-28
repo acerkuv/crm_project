@@ -22,13 +22,16 @@ services:
     container_name: crm_redis_prod
     restart: always
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    environment:
+      - REDISCLI_AUTH=${REDIS_PASSWORD}
     volumes:
       - redis_data_prod:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "--pass", "${REDIS_PASSWORD}", "ping"]
-      interval: 30s
-      timeout: 10s
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
       retries: 5
+      start_period: 10s
     networks:
       - crm_network_prod
 
@@ -70,6 +73,9 @@ services:
     restart: always
     ports:
       - "3001:80"
+    volumes:
+      - static_volume_prod:/usr/share/nginx/html/static:ro
+      - media_volume_prod:/usr/share/nginx/html/media:ro
     depends_on:
       - backend
     networks:

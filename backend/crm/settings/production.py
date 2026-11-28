@@ -1,10 +1,26 @@
 from .base import *
 
 DEBUG = False
-SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'True') == 'True'
-SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'True') == 'True'
-CSRF_COOKIE_SECURE = os.environ.get('CSRF_COOKIE_SECURE', 'True') == 'True'
-CSRF_TRUSTED_ORIGINS = os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
+
+# SSL и куки
+SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', 'False') == 'True'
+SESSION_COOKIE_SECURE = os.environ.get('SESSION_COOKIE_SECURE', 'False') == 'True'
+CSRF_COOKIE_SECURE = os.environ.get('CSRF_COOKIE_SECURE', 'False') == 'True'
+
+# CSRF: объединяем base.py и env, обрезаем пробелы, убираем пустые
+_env_csrf = os.environ.get('CSRF_TRUSTED_ORIGINS', '')
+if _env_csrf:
+    _csrf_from_env = [o.strip() for o in _env_csrf.split(',') if o.strip()]
+    CSRF_TRUSTED_ORIGINS = list(set(CSRF_TRUSTED_ORIGINS + _csrf_from_env))
+# иначе остаётся то, что было в base.py
+
+# CORS — аналогично
+_env_cors = os.environ.get('CORS_ALLOWED_ORIGINS', '')
+if _env_cors:
+    _cors_from_env = [o.strip() for o in _env_cors.split(',') if o.strip()]
+    CORS_ALLOWED_ORIGINS = list(set(CORS_ALLOWED_ORIGINS + _cors_from_env))
+
+
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')

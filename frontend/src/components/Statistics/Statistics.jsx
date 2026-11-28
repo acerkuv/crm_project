@@ -1,24 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Card, Row, Col, Statistic, Table, Tag, Spin, Button, Space, Select, DatePicker } from 'antd';
+import { Card, Row, Col, Statistic, Table, Tag, Spin, Button, Space, Select } from 'antd';
 import {
   UserOutlined,
   CalendarOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
-  TeamOutlined,
-  StarOutlined,
-  BarChartOutlined,
-  LineChartOutlined,
-  PieChartOutlined,
   ReloadOutlined,
-  ExportOutlined,
 } from '@ant-design/icons';
 import axios from 'axios';
 import dayjs from 'dayjs';
 import {
-  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
-  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  Area, AreaChart, ComposedChart
+  PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  Area, AreaChart
 } from 'recharts';
 import './Statistics.css';
 
@@ -36,22 +30,34 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Вынесенная функция загрузки всех страниц
+const fetchAllPages = async (url) => {
+  let allData = [];
+  let nextUrl = url;
+  while (nextUrl) {
+    const res = await api.get(nextUrl);
+    if (Array.isArray(res.data)) return res.data;
+    allData = [...allData, ...(res.data.results || [])];
+    nextUrl = res.data.next;
+  }
+  return allData;
+};
+
 const Statistics = () => {
   const [loading, setLoading] = useState(false);
   const [clients, setClients] = useState([]);
   const [events, setEvents] = useState([]);
   const [period, setPeriod] = useState('month');
-  const [dateRange, setDateRange] = useState([dayjs().startOf('month'), dayjs()]);
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [clientsRes, eventsRes] = await Promise.all([
-        api.get('/api/clients/'),
-        api.get('/api/scheduled-events/'),
+      const [allClients, allEvents] = await Promise.all([
+        fetchAllPages('/api/clients/'),
+        fetchAllPages('/api/scheduled-events/'),
       ]);
-      setClients(clientsRes.data.results || clientsRes.data || []);
-      setEvents(eventsRes.data.results || eventsRes.data || []);
+      setClients(allClients);
+      setEvents(allEvents);
     } catch (error) {
       console.error('Ошибка загрузки данных:', error);
     } finally {
@@ -60,7 +66,26 @@ const Statistics = () => {
   };
 
   useEffect(() => {
-    fetchData();
+    let isMounted = true;
+    const loadData = async () => {
+      setLoading(true);
+      try {
+        const [allClients, allEvents] = await Promise.all([
+          fetchAllPages('/api/clients/'),
+          fetchAllPages('/api/scheduled-events/'),
+        ]);
+        if (isMounted) {
+          setClients(allClients);
+          setEvents(allEvents);
+        }
+      } catch (error) {
+        console.error('Ошибка загрузки данных:', error);
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+    loadData();
+    return () => { isMounted = false; };
   }, []);
 
   // Статистика по клиентам
@@ -68,39 +93,47 @@ const Statistics = () => {
     const total = clients.length;
     const byStatus = {};
     const byMonth = {};
-    const byDay = {};
 
     clients.forEach(c => {
       byStatus[c.status] = (byStatus[c.status] || 0) + 1;
-      const month = dayjs(c.created_at).format('MM.YYYY');
-      byMonth[month] = (byMonth[month] || 0) + 1;
-      const day = dayjs(c.created_at).format('DD.MM');
-      byDay[day] = (byDay[day] || 0) + 1;
+      if (c.created_at) {
+        const month = dayjs(c.created_at).format('MM.YYYY');
+        byMonth[month] = (byMonth[month] || 0) + 1;
+      }
     });
 
-    return { total, byStatus, byMonth, byDay };
+    return { total, byStatus, byMonth };
   };
 
   // Статистика по событиям
   const getEventStats = () => {
     const total = events.length;
     const byType = {};
-    const byStatus = { completed: 0, pending: 0 };
+    const byStatus = { completed: 0, pending: 0, overdue: 0 };
     const byMonth = {};
-    const byDay = {};
+
+    const now = dayjs();
 
     events.forEach(e => {
       byType[e.event_type] = (byType[e.event_type] || 0) + 1;
-      if (e.is_completed) byStatus.completed++;
-      else byStatus.pending++;
 
-      const month = dayjs(e.scheduled_date).format('MM.YYYY');
-      byMonth[month] = (byMonth[month] || 0) + 1;
-      const day = dayjs(e.scheduled_date).format('DD.MM');
-      byDay[day] = (byDay[day] || 0) + 1;
+      if (e.is_completed) {
+        byStatus.completed++;
+      } else if (e.scheduled_date && dayjs(e.scheduled_date).isBefore(now)) {
+        // Просроченные (дата прошла, а галочки нет)
+        byStatus.overdue++;
+      } else {
+        // В работе (будущие и ещё не выполненные)
+        byStatus.pending++;
+      }
+
+      if (e.scheduled_date) {
+        const month = dayjs(e.scheduled_date).format('MM.YYYY');
+        byMonth[month] = (byMonth[month] || 0) + 1;
+      }
     });
 
-    return { total, byType, byStatus, byMonth, byDay };
+    return { total, byType, byStatus, byMonth };
   };
 
   const clientStats = getClientStats();
@@ -150,26 +183,29 @@ const Statistics = () => {
     color: typeColors[key] || '#1890ff',
   }));
 
-  const eventStatusData = [
-    { name: '✅ Выполнено', value: eventStats.byStatus.completed, color: '#52c41a' },
-    { name: '⏳ Ожидает', value: eventStats.byStatus.pending, color: '#fa8c16' },
-  ];
+  // Правильная сортировка месяцев
+  const formatMonth = (monthStr) => dayjs(monthStr, 'MM.YYYY').valueOf();
 
-  const clientTimeline = Object.entries(clientStats.byMonth).map(([key, value]) => ({
-    month: key,
-    clients: value,
-  })).slice(-6);
+  const clientTimeline = Object.entries(clientStats.byMonth)
+    .sort((a, b) => formatMonth(a[0]) - formatMonth(b[0]))
+    .map(([key, value]) => ({ month: key, clients: value }))
+    .slice(-6);
 
-  const eventTimeline = Object.entries(eventStats.byMonth).map(([key, value]) => ({
-    month: key,
-    events: value,
-  })).slice(-6);
+  const eventTimeline = Object.entries(eventStats.byMonth)
+    .sort((a, b) => formatMonth(a[0]) - formatMonth(b[0]))
+    .map(([key, value]) => ({ month: key, events: value }))
+    .slice(-6);
 
-  // Топ клиенты по активности
+  // Оптимизированный подсчет событий по клиентам
+  const eventCountByClient = events.reduce((acc, e) => {
+    if (e.client) acc[e.client] = (acc[e.client] || 0) + 1;
+    return acc;
+  }, {});
+
   const topClients = clients
     .map(c => ({
       ...c,
-      eventCount: events.filter(e => e.client === c.id).length,
+      eventCount: eventCountByClient[c.id] || 0,
     }))
     .sort((a, b) => b.eventCount - a.eventCount)
     .slice(0, 5);
@@ -178,7 +214,10 @@ const Statistics = () => {
     {
       title: 'Клиент',
       key: 'name',
-      render: (_, record) => `${record.first_name} ${record.last_name}`,
+      render: (_, record) => {
+        const name = `${record.first_name || ''} ${record.last_name || ''}`.trim();
+        return name || 'Без имени';
+      },
     },
     {
       title: 'Событий',
@@ -233,6 +272,7 @@ const Statistics = () => {
                 title="👥 Всего клиентов"
                 value={clientStats.total}
                 valueStyle={{ color: '#1890ff' }}
+                prefix={<UserOutlined />}
               />
             </Card>
           </Col>
@@ -242,6 +282,7 @@ const Statistics = () => {
                 title="📅 Всего событий"
                 value={eventStats.total}
                 valueStyle={{ color: '#722ed1' }}
+                prefix={<CalendarOutlined />}
               />
             </Card>
           </Col>
@@ -252,6 +293,7 @@ const Statistics = () => {
                 value={eventStats.byStatus.completed}
                 suffix={`/ ${eventStats.total}`}
                 valueStyle={{ color: '#52c41a' }}
+                prefix={<CheckCircleOutlined />}
               />
             </Card>
           </Col>
@@ -262,6 +304,7 @@ const Statistics = () => {
                 value={eventStats.byStatus.pending}
                 suffix={`/ ${eventStats.total}`}
                 valueStyle={{ color: '#fa8c16' }}
+                prefix={<ClockCircleOutlined />}
               />
             </Card>
           </Col>
@@ -278,7 +321,9 @@ const Statistics = () => {
                     cx="50%"
                     cy="50%"
                     labelLine={true}
-                    label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                    label={({ name, percent }) =>
+                      percent !== undefined ? `${name}: ${(percent * 100).toFixed(0)}%` : name
+                    }
                     outerRadius={80}
                     dataKey="value"
                   >
@@ -300,7 +345,9 @@ const Statistics = () => {
                     cx="50%"
                     cy="50%"
                     labelLine={true}
-                    label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+                    label={({ name, percent }) =>
+                      percent !== undefined ? `${name}: ${(percent * 100).toFixed(0)}%` : name
+                    }
                     outerRadius={80}
                     dataKey="value"
                   >
@@ -365,6 +412,7 @@ const Statistics = () => {
                 dataSource={topClients}
                 rowKey="id"
                 pagination={false}
+                size="middle"
               />
             </Card>
           </Col>

@@ -9,10 +9,16 @@ DEBUG = os.environ.get('DEBUG', 'True') == 'True'
 # ALLOWED_HOSTS
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 # Добавляем ngrok хосты
-ALLOWED_HOSTS.extend([
-    'a7a9-194-58-37-17.ngrok-free.app',
-    '553e-194-58-37-17.ngrok-free.app',
-])
+# ALLOWED_HOSTS.extend([
+#     'a7a9-194-58-37-17.ngrok-free.app',
+#     '553e-194-58-37-17.ngrok-free.app',
+# ])
+
+# Указываем Django доверять заголовку от Cloudflare о том, что запрос был HTTPS
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# Заставляем Django использовать Host, переданный прокси
+USE_X_FORWARDED_HOST = True
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -128,16 +134,25 @@ REST_FRAMEWORK = {
         'django_filters.rest_framework.DjangoFilterBackend',
     ],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 20,
+    'PAGE_SIZE': 1000,
 }
 
 # CORS настройки
 CORS_ALLOWED_ORIGINS = [
+    'https://mhsw.ru',
+    'https://www.mhsw.ru',
     'http://localhost:8000',
     'http://localhost:3001',
-    'https://a7a9-194-58-37-17.ngrok-free.app',
-    'https://553e-194-58-37-17.ngrok-free.app',
+    'http://45.144.175.70:3001',
 ]
+
+CSRF_TRUSTED_ORIGINS = [
+    'https://mhsw.ru',
+    'https://www.mhsw.ru',
+    'http://45.144.175.70:3001',
+    'http://localhost:3001',
+]
+
 CORS_ALLOW_CREDENTIALS = True
 
 LOGGING = {
