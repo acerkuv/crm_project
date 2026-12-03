@@ -81,3 +81,5 @@ crm_deploy_*.tar.gz.sha256
 .deploy_tmp/
 scripts/cleanup_*.sh
 scripts/refactor_bot.sh
+test.txt
+test.txt

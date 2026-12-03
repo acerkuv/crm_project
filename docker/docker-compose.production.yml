@@ -101,8 +101,6 @@ services:
     environment:
       - DJANGO_SETTINGS_MODULE=crm.settings.production
       - PYTHONUNBUFFERED=1
-      - HTTPS_PROXY=${TELEGRAM_PROXY_URL:-}
-      - HTTP_PROXY=${TELEGRAM_PROXY_URL:-}
     depends_on:
       db:
         condition: service_healthy
@@ -181,8 +179,6 @@ services:
     environment:
       - DJANGO_SETTINGS_MODULE=crm.settings.production
       - PYTHONUNBUFFERED=1
-      # - HTTPS_PROXY=${TELEGRAM_PROXY_URL:-}
-      # - HTTP_PROXY=${TELEGRAM_PROXY_URL:-}
     depends_on:
       db:
         condition: service_healthy
@@ -200,7 +196,6 @@ services:
     image: cloudflare/cloudflared:latest
     container_name: crm_cloudflared
     restart: always
-    # Явно указываем команду run и передаем токен
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
     networks:
       - crm_network_prod
